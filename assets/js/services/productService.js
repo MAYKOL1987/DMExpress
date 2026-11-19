@@ -1,4 +1,4 @@
-import { fetchCategories, fetchProductById, fetchProducts } from './api.js';
+import { fetchCategories, fetchProductById, fetchProductImages, fetchProducts } from './api.js';
 
 function categoryNameFor(product, categoriesById) {
     const ids = String(product.categoryIds || '').split(/[|,;]/).map(id => id.trim()).filter(Boolean);
@@ -76,6 +76,13 @@ export const productService = Object.freeze({
     async getById(id, { signal } = {}) {
         const product = await fetchProductById(id, { signal });
         if (!product) throw new Error('No se encontró el producto solicitado.');
+        let productImages = [];
+        try {
+            productImages = await fetchProductImages(id, { signal });
+        } catch (error) {
+            console.warn('Se mostrará la imagen principal del catálogo como respaldo.', error);
+        }
+        if (productImages.length) product.images = productImages;
         const categories = await loadCategories(signal);
         const categoriesById = new Map(categories.map(category => [category.id, category.name]));
         return toStoreProduct(product, categoriesById);

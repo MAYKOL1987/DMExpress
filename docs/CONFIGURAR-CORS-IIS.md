@@ -12,7 +12,7 @@ POST https://10446394229sanchezapi.spk.com.pe/api/Category/ListaTotalItem
 
 Abre la tienda por HTTP/HTTPS y copia solo el origen de la barra de direcciones. Algunos ejemplos:
 
-- Desarrollo local con Live Server: `http://localhost:5500`
+- Desarrollo local con `start-local.ps1`: `http://127.0.0.1:5500`
 - Sitio publicado: `https://tienda.tudominio.pe`
 
 No uses `file:///...` para probar módulos JavaScript ni agregues una ruta como `/index.html` al origen. Si usas otro puerto o `www`, copia exactamente ese origen. Si necesitas permitir desarrollo y producción, configura ambos.
@@ -64,7 +64,7 @@ En el archivo donde está la acción `ListaTotalItem`, agrega el atributo direct
 using System.Web.Http.Cors;
 
 [EnableCors(
-    origins: "https://tienda.tudominio.pe,http://localhost:5500",
+    origins: "https://tienda.tudominio.pe,http://127.0.0.1:5500",
     headers: "accept,content-type,origin",
     methods: "POST")]
 public IHttpActionResult ListaTotalItem(/* conserva los parámetros existentes */)
@@ -73,7 +73,9 @@ public IHttpActionResult ListaTotalItem(/* conserva los parámetros existentes *
 }
 ```
 
-Si la tienda ya está publicada, puedes retirar `http://localhost:5500`. No agregues una barra final a los orígenes. Mantén los parámetros y el cuerpo existentes de la acción: este cambio solo habilita el acceso del navegador.
+Si la tienda ya está publicada, puedes retirar `http://127.0.0.1:5500`. No agregues una barra final a los orígenes. Mantén los parámetros y el cuerpo existentes de la acción: este cambio solo habilita el acceso del navegador.
+
+La tienda llama tanto a `POST /api/Product/store-estab-tipoex` como a `POST /api/Category/ListaTotalItem`. Si CORS se aplica con atributos por acción, autoriza el mismo origen y método `POST` también en la acción `ListaTotalItem` de `CategoryController` (o aplica la política al controlador). Habilitar CORS solo en la acción de productos no permitirá cargar categorías.
 
 ### 3.4 Permite que IIS pase el preflight `OPTIONS`
 
@@ -107,7 +109,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("DMExpressStore", policy =>
         policy.WithOrigins(
                 "https://tienda.tudominio.pe",
-                "http://localhost:5500")
+                "http://127.0.0.1:5500")
               .WithMethods("POST")
               .WithHeaders("Accept", "Content-Type"));
 });

@@ -4,7 +4,15 @@ Demo de tienda online de ropa hecha con HTML, CSS, Bootstrap 5.3 y JavaScript ES
 
 ## Ejecutar
 
-Abre esta carpeta con un servidor estático local y visita `index.html`. Los módulos ES no funcionan correctamente si se abre el HTML directamente con `file://`.
+En Windows, ejecuta `start-local.ps1` desde PowerShell. El script inicia un servidor estático en `http://127.0.0.1:5500` y abre la tienda en el navegador. Este origen coincide con el permitido en CORS de la API. Detén el servidor con `Ctrl+C`.
+
+Si PowerShell bloquea la ejecución del script por la política de ejecución, usa este comando desde la carpeta del proyecto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-local.ps1
+```
+
+Los módulos ES no funcionan correctamente si se abre el HTML directamente con `file://`.
 
 Para publicar y habilitar CORS en el servidor IIS de la API, sigue [docs/CONFIGURAR-CORS-IIS.md](docs/CONFIGURAR-CORS-IIS.md).
 

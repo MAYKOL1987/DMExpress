@@ -1,7 +1,9 @@
 /** API de DMExpress: productos y categorías publicados en IIS. */
 const API_BASE_URL = 'https://10446394229sanchezapi.spk.com.pe/';
+const PRODUCT_IMAGE_API_BASE_URL = 'https://localhost:44357/';
 const CATEGORY_LIST_ENDPOINT = 'api/Category/ListaTotalItem';
 const PRODUCTS_LIST_ENDPOINT = 'api/Product/store-estab-tipoex';
+const PRODUCT_IMAGES_ENDPOINT = 'api/ProductImage/ImagesSelProduct';
 const STORE_CONTEXT = Object.freeze({
   idEmpresa: '10446394229',
   idEstablecimiento: 1,
@@ -47,19 +49,45 @@ function normalizeProduct(item, index = 0) {
 }
 
 function normalizeProductImage(image) {
-  if (typeof image === 'string') {
-    if (!image || image.startsWith('data:') || /^https?:\/\//i.test(image)) return image;
-    return `data:image/jpeg;base64,${image}`;
+  if (image && typeof image === 'object' && !Array.isArray(image)) {
+    const directSource = image.url ?? image.Url ?? image.src ?? image.Src ?? image.href ?? image.Href ?? image.uri ?? image.Uri ?? image.imageUrl ?? image.ImageUrl ?? image.imagenUrl ?? image.ImagenUrl;
+    if (typeof directSource === 'string' && directSource.trim()) return normalizeProductImage(directSource);
+
+    const imageData = image.base64 ?? image.Base64 ?? image.data ?? image.Data ?? image.bytes ?? image.Bytes ?? image.image ?? image.Image ?? image.imagen ?? image.Imagen
+      ?? Object.entries(image).find(([key, value]) => /image|img|imagen|foto|picture|photo|base64|bytes/i.test(key) && value != null)?.[1];
+    if (imageData != null) return normalizeProductImage(imageData);
+    return '';
   }
+
+  if (typeof image === 'string') {
+    const source = image.trim();
+    if (!source) return '';
+    if (/^(?:data:image\/|https?:\/\/|\/\/|\.?\.\/)/i.test(source) || /^\/[^/]/.test(source)) return source;
+    if (/(?:^|\/)[^/]+\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i.test(source)) return source;
+    const encoded = source.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    if (encoded.length >= 16 && /^[A-Za-z0-9+/]+=*$/.test(encoded)) return `data:${inferImageMime(encoded)};base64,${encoded}`;
+    return '';
+  }
+
   if (Array.isArray(image) && image.length) {
+    if (!image.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return '';
     const bytes = Uint8Array.from(image);
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
     }
-    return `data:image/jpeg;base64,${btoa(binary)}`;
+    const base64 = btoa(binary);
+    return `data:${inferImageMime(base64)};base64,${base64}`;
   }
   return '';
+}
+
+function inferImageMime(base64) {
+  if (base64.startsWith('iVBORw0KGgo')) return 'image/png';
+  if (base64.startsWith('/9j/')) return 'image/jpeg';
+  if (base64.startsWith('R0lGOD')) return 'image/gif';
+  if (base64.startsWith('UklGR')) return 'image/webp';
+  return 'image/jpeg';
 }
 
 function normalizeProductImages(item, primaryImage) {
@@ -68,8 +96,9 @@ function normalizeProductImages(item, primaryImage) {
   const addImage = value => {
     if (typeof value !== 'string') return;
     const source = value.trim();
-    const isImageUrl = /^(?:data:image\/|https?:\/\/)/i.test(source);
-    const isImageBase64 = source.length >= 80 && /^[A-Za-z0-9+/_=\s-]+$/.test(source);
+    const isImageUrl = /^(?:data:image\/|https?:\/\/|\/\/|\.?\.\/|\/[^/])/i.test(source)
+      || /(?:^|\/)[^/]+\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i.test(source);
+    const isImageBase64 = source.length >= 16 && /^[A-Za-z0-9+/_=\s-]+$/.test(source);
     if (!isImageUrl && !isImageBase64) return;
     const normalized = normalizeProductImage(source);
     if (normalized && !images.includes(normalized)) images.push(normalized);
@@ -113,6 +142,44 @@ function getProductRows(payload) {
     if (Array.isArray(payload[key])) return payload[key];
   }
   return [];
+}
+
+function getProductImageRows(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== 'object') return [];
+
+  for (const key of ['data', 'Data', 'items', 'Items', 'results', 'Results', 'result', 'Result', 'images', 'Images', 'productImages', 'ProductImages', 'lista', 'Lista']) {
+    if (Array.isArray(payload[key])) return payload[key];
+    if (payload[key] && typeof payload[key] === 'object') {
+      const nested = getProductImageRows(payload[key]);
+      if (nested.length) return nested;
+    }
+  }
+  return [];
+}
+
+export async function fetchProductImages(codigodetalle, { signal } = {}) {
+  try {
+    const response = await fetch(new URL(PRODUCT_IMAGES_ENDPOINT, PRODUCT_IMAGE_API_BASE_URL), {
+      method: 'POST',
+      signal,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigodetalle: Number(codigodetalle) || codigodetalle }),
+    });
+    if (!response.ok) throw new Error(`La API de imágenes respondió ${response.status}`);
+
+    const rows = getProductImageRows(await response.json());
+    return rows.flatMap(row => {
+      if (typeof row === 'string' || Array.isArray(row)) {
+        const image = normalizeProductImage(row);
+        return image ? [image] : [];
+      }
+      return normalizeProductImages(row, '');
+    });
+  } catch (error) {
+    console.error('No se pudieron cargar las imágenes del producto:', error);
+    throw new Error('No pudimos leer las imágenes del producto desde localhost:44357. Revisa ImagesSelProduct y CORS.', { cause: error });
+  }
 }
 
 function getCategoryRows(payload) {

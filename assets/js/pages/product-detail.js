@@ -32,18 +32,45 @@ import { cartStorageKey, createStore } from '../core/store.js';
     }
 
     function imageSource(image) {
-        if (!image) return placeholder;
-        if (typeof image === 'string') return image.startsWith('data:') || image.startsWith('/') || image.startsWith('./') || image.startsWith('http') ? image : `data:image/jpeg;base64,${image}`;
-        if (image.image) return `data:image/jpeg;base64,${image.image}`;
-        return placeholder;
+        if (image == null) return '';
+        if (Array.isArray(image)) {
+            if (!image.length || !image.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) return '';
+            let binary = '';
+            for (let offset = 0; offset < image.length; offset += 0x8000) {
+                binary += String.fromCharCode(...image.slice(offset, offset + 0x8000));
+            }
+            const base64 = btoa(binary);
+            const mime = base64.startsWith('iVBORw0KGgo') ? 'image/png' : base64.startsWith('R0lGOD') ? 'image/gif' : base64.startsWith('UklGR') ? 'image/webp' : 'image/jpeg';
+            return `data:${mime};base64,${base64}`;
+        }
+        if (typeof image === 'object') {
+            const source = image.url ?? image.Url ?? image.src ?? image.Src ?? image.href ?? image.Href ?? image.uri ?? image.Uri ?? image.imageUrl ?? image.ImageUrl ?? image.imagenUrl ?? image.ImagenUrl;
+            if (source != null) return imageSource(source);
+            const data = image.base64 ?? image.Base64 ?? image.data ?? image.Data ?? image.bytes ?? image.Bytes ?? image.image ?? image.Image ?? image.imagen ?? image.Imagen;
+            return data == null ? '' : imageSource(data);
+        }
+        if (typeof image !== 'string') return '';
+
+        const source = image.trim();
+        if (!source) return '';
+        if (/^(?:data:image\/|https?:\/\/|\/\/|\.?\.\/)/i.test(source) || /^\/[^/]/.test(source)) return source;
+        if (/(?:^|\/)[^/]+\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i.test(source)) return source;
+        const base64 = source.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+        if (base64.length < 16 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) return '';
+        const mime = base64.startsWith('iVBORw0KGgo') ? 'image/png' : base64.startsWith('R0lGOD') ? 'image/gif' : base64.startsWith('UklGR') ? 'image/webp' : 'image/jpeg';
+        return `data:${mime};base64,${base64}`;
     }
 
     function images() {
-        const productImages = (Array.isArray(product.productImage) ? product.productImage : [])
-            .map(image => imageSource(image.image || image))
-            .filter(Boolean);
-        const uniqueImages = [...new Set(productImages)];
-        if (!uniqueImages.length) uniqueImages.push(imageSource(product.fotoUrl));
+        const rawImages = [
+            ...(Array.isArray(product.productImage) ? product.productImage : product.productImage ? [product.productImage] : []),
+            ...(Array.isArray(product.images) ? product.images : []),
+            product.imgdef,
+            product.fotoUrl,
+            product.image
+        ];
+        const uniqueImages = [...new Set(rawImages.map(imageSource).filter(Boolean))];
+        if (!uniqueImages.length) uniqueImages.push(placeholder);
         return uniqueImages;
     }
 
@@ -61,6 +88,59 @@ import { cartStorageKey, createStore } from '../core/store.js';
         const position = `${activeImageIndex + 1} / ${galleryImages.length}`;
         document.getElementById('galleryCount').textContent = position;
         document.getElementById('modalCount').textContent = position;
+    }
+
+    function updateProductSeo() {
+        const name = product.descripcionItem || 'Producto DMExpress';
+        const description = product.detailExplain || `${name}. Compra en DMExpress con envíos a todo el Perú y atención directa por WhatsApp.`;
+        const canonical = new URL('https://dmexpress.shop/product.html');
+        canonical.searchParams.set('codigodetalle', product.codigodetalle);
+        const setMeta = (selector, content, attribute = 'content') => {
+            const element = document.querySelector(selector);
+            if (element) element.setAttribute(attribute, content);
+        };
+
+        document.title = `${name} | DMExpress`;
+        setMeta('meta[name="description"]', description);
+        setMeta('meta[property="og:title"]', document.title);
+        setMeta('meta[property="og:description"]', description);
+        setMeta('meta[property="og:url"]', canonical.href);
+        const image = galleryImages.find(source => !source.startsWith('data:'));
+        if (image) setMeta('meta[property="og:image"]', new URL(image, location.href).href);
+
+        let canonicalLink = document.querySelector('link[rel="canonical"]');
+        if (!canonicalLink) {
+            canonicalLink = document.createElement('link');
+            canonicalLink.rel = 'canonical';
+            document.head.appendChild(canonicalLink);
+        }
+        canonicalLink.href = canonical.href;
+
+        const structuredData = {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name,
+            description,
+            sku: String(product.codigoInterno || product.codigodetalle),
+            brand: { '@type': 'Brand', name: product.brand || product.marcaRef || 'DMExpress' },
+            image: galleryImages.filter(source => !source.startsWith('data:')).map(source => new URL(source, location.href).href),
+            offers: {
+                '@type': 'Offer',
+                url: canonical.href,
+                priceCurrency: 'PEN',
+                price: productPrice().toFixed(2),
+                availability: maxStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                itemCondition: 'https://schema.org/NewCondition'
+            }
+        };
+        let script = document.getElementById('productStructuredData');
+        if (!script) {
+            script = document.createElement('script');
+            script.id = 'productStructuredData';
+            script.type = 'application/ld+json';
+            document.head.appendChild(script);
+        }
+        script.textContent = JSON.stringify(structuredData);
     }
 
     function moveImage(direction) {
@@ -227,6 +307,14 @@ import { cartStorageKey, createStore } from '../core/store.js';
         const params = new URLSearchParams(location.search);
         const productId = params.get('codigodetalle');
         stockFromCatalog = Number(params.get('stock')) || 0;
+        if (!productId?.trim()) {
+            const feedback = document.getElementById('productLoadError');
+            feedback.hidden = false;
+            feedback.textContent = 'Falta el código del producto. Abre la ficha con ?codigodetalle=CODIGO.';
+            document.getElementById('addToCartBtn').disabled = true;
+            document.getElementById('whatsappBuyBtn').disabled = true;
+            return;
+        }
         try {
             product = await productService.getById(productId);
             maxStock = readStock();
@@ -239,6 +327,7 @@ import { cartStorageKey, createStore } from '../core/store.js';
             return;
         }
         renderProduct();
+        updateProductSeo();
         updateCart();
         const modal = document.getElementById('imageModal');
         const showImage = () => {
