@@ -1,6 +1,5 @@
 /** API de DMExpress: productos y categorías publicados en IIS. */
 const API_BASE_URL = 'https://10446394229sanchezapi.spk.com.pe/';
-const PRODUCT_IMAGE_API_BASE_URL = 'https://localhost:44357/';
 const CATEGORY_LIST_ENDPOINT = 'api/Category/ListaTotalItem';
 const PRODUCTS_LIST_ENDPOINT = 'api/Product/store-estab-tipoex';
 const PRODUCT_IMAGES_ENDPOINT = 'api/ProductImage/ImagesSelProduct';
@@ -62,6 +61,8 @@ function normalizeProductImage(image) {
   if (typeof image === 'string') {
     const source = image.trim();
     if (!source) return '';
+    // Las cadenas Base64 JPEG comienzan con /9j/, que de otro modo parece una ruta local.
+    if (/^\/9j\//i.test(source)) return `data:image/jpeg;base64,${source}`;
     if (/^(?:data:image\/|https?:\/\/|\/\/|\.?\.\/)/i.test(source) || /^\/[^/]/.test(source)) return source;
     if (/(?:^|\/)[^/]+\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i.test(source)) return source;
     const encoded = source.replace(/^data:[^,]*;base64,/i, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
@@ -160,7 +161,7 @@ function getProductImageRows(payload) {
 
 export async function fetchProductImages(codigodetalle, { signal } = {}) {
   try {
-    const response = await fetch(new URL(PRODUCT_IMAGES_ENDPOINT, PRODUCT_IMAGE_API_BASE_URL), {
+    const response = await fetch(new URL(PRODUCT_IMAGES_ENDPOINT, API_BASE_URL), {
       method: 'POST',
       signal,
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -178,7 +179,7 @@ export async function fetchProductImages(codigodetalle, { signal } = {}) {
     });
   } catch (error) {
     console.error('No se pudieron cargar las imágenes del producto:', error);
-    throw new Error('No pudimos leer las imágenes del producto desde localhost:44357. Revisa ImagesSelProduct y CORS.', { cause: error });
+    throw new Error('No pudimos leer las imágenes del producto. Revisa el endpoint ImagesSelProduct y su configuración CORS.', { cause: error });
   }
 }
 

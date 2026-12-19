@@ -6,6 +6,8 @@ Demo de tienda online de ropa hecha con HTML, CSS, Bootstrap 5.3 y JavaScript ES
 
 En Windows, ejecuta `start-local.ps1` desde PowerShell. El script inicia un servidor estático en `http://127.0.0.1:5500` y abre la tienda en el navegador. Este origen coincide con el permitido en CORS de la API. Detén el servidor con `Ctrl+C`.
 
+En Visual Studio Code, abre la carpeta del proyecto y ejecuta la tarea **Iniciar DMExpress** con `Ctrl+Shift+B`. La tarea inicia el servidor y abre la tienda en el navegador; detén el servidor desde la terminal de la tarea con `Ctrl+C`.
+
 Si PowerShell bloquea la ejecución del script por la política de ejecución, usa este comando desde la carpeta del proyecto:
 
 ```powershell
