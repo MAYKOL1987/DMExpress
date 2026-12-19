@@ -7,6 +7,7 @@ const store = createStore();
 const $ = selector => document.querySelector(selector);
 const money = value => `S/ ${Number(value || 0).toFixed(2)}`;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const PRODUCTS_PER_PAGE = 16;
 const state = { products: [], categories: [], search: '', category: 'all', expandedCategories: new Set(), maxPrice: 0, onlyStock: false, sort: 'default', favoritesOnly: false, page: 1 };
 let backdrop;
 const categoryKey = value => String(value ?? '').trim().toLocaleLowerCase('es');
@@ -82,10 +83,10 @@ function visibleProducts() {
 function renderProducts() {
     const products = visibleProducts(), grid = $('#productsGrid');
     grid.setAttribute('aria-busy', 'false'); $('#resultCount').textContent = `${products.length} ${products.length === 1 ? 'producto' : 'productos'}`;
-    const pageCount = Math.ceil(products.length / 21);
+    const pageCount = Math.ceil(products.length / PRODUCTS_PER_PAGE);
     state.page = Math.min(state.page, Math.max(pageCount, 1));
     if (!products.length) { grid.innerHTML = '<div class="dm-feedback"><strong>No encontramos productos</strong><p>Prueba con otra búsqueda o limpia los filtros.</p></div>'; $('#productsPagination').hidden = true; return; }
-    const pageProducts = products.slice((state.page - 1) * 21, state.page * 21);
+    const pageProducts = products.slice((state.page - 1) * PRODUCTS_PER_PAGE, state.page * PRODUCTS_PER_PAGE);
     grid.innerHTML = pageProducts.map(product => {
         const discount = product.oldPrice > product.price ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
         const images = product.images?.length ? product.images : [product.image];
